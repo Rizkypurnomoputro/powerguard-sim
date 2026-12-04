@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1220" />
+    <meta name="description" content="PowerGuard IoT – simulator monitoring daya dan proteksi overload otomatis." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⚡%3C/text%3E%3C/svg%3E" />
+    <title>PowerGuard IoT | Smart Power &amp; Overload Monitor</title>
+    <link rel="stylesheet" href="src/css/style.css" />
+    <!-- Chart.js (versi dikunci + defer, jadi tidak menghambat render halaman) -->
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+  </head>
+  <body>
+    <div id="flash" class="flash" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <h1>⚡ PowerGuard <span class="badge">IoT Simulator</span></h1>
+        <p>Sistem Monitoring Daya &amp; Proteksi Overload Otomatis</p>
+      </div>
+      <div class="mcb-control">
+        <label for="mcb-limit">Batas Daya MCB:</label>
+        <select id="mcb-limit">
+          <option value="450">450 VA (2A)</option>
+          <option value="900" selected>900 VA (4A)</option>
+          <option value="1300">1300 VA (6A)</option>
+          <option value="2200">2200 VA (10A)</option>
+        </select>
+        <button type="button" id="pause-btn" class="btn" aria-pressed="false">⏸ Jeda</button>
+        <span id="system-status" class="status-pill" data-state="normal" role="status">NORMAL</span>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Banner Alert saat Trip / Overload -->
+      <div id="trip-banner" class="trip-banner" inert>
+        <div class="trip-inner">
+          <div class="trip-box">
+            <div><strong>⚠️ OVERLOAD DETECTED!</strong> Aliran listrik diputus otomatis untuk mencegah kerusakan.</div>
+            <button id="reset-mcb-btn" class="btn btn--danger" type="button">Reset MCB</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="overview">
+        <div class="card gauge-card reveal" style="--i: 0">
+          <span class="label">Beban terhadap MCB</span>
+          <div class="gauge" id="gauge" data-state="normal">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="track" cx="60" cy="60" r="52" />
+              <circle class="ring" id="gauge-ring" cx="60" cy="60" r="52" />
+            </svg>
+            <div class="gauge-text">
+              <strong id="gauge-percent">0%</strong>
+              <small id="val-load-percent">dari 900 VA</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="card reveal" style="--i: 1">
+            <span class="label">Tegangan (Voltage)</span>
+            <h2 id="val-voltage">220.0 V</h2>
+            <small>Fluktuasi PLN ±2 V</small>
+          </div>
+          <div class="card reveal" style="--i: 2">
+            <span class="label">Arus (Current)</span>
+            <h2 id="val-current">0.00 A</h2>
+            <small>I = P ÷ V</small>
+          </div>
+          <div class="card reveal" style="--i: 3">
+            <span class="label">Daya Aktif (Power)</span>
+            <h2 id="val-power">0 W</h2>
+            <small id="val-headroom">Sisa kapasitas: 900 W</small>
+          </div>
+          <div class="card reveal" style="--i: 4">
+            <span class="label">Estimasi Biaya Sesi</span>
+            <h2 id="val-cost">Rp 0</h2>
+            <small id="val-kwh">0.0000 kWh</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="dashboard-split">
+        <div class="stack">
+          <div class="card chart-box reveal" style="--i: 5">
+            <h3>Grafik Konsumsi Daya Real-Time (Watt)</h3>
+            <div class="chart-wrap"><canvas id="powerChart"></canvas></div>
+          </div>
+
+          <div class="card log-box reveal" style="--i: 7">
+            <div class="row">
+              <h3>Log Kejadian</h3>
+              <button type="button" id="clear-log" class="link">Bersihkan</button>
+            </div>
+            <ul id="event-log" class="event-log" aria-live="polite"></ul>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="card appliances-box reveal" style="--i: 6">
+            <h3>Simulasi Beban Peralatan</h3>
+            <p class="subtitle">Nyalakan alat untuk menguji batas beban &amp; auto cut-off</p>
+
+            <div id="scenarios" class="chips" role="group" aria-label="Skenario cepat">
+              <button type="button" class="chip" data-scenario="off">Semua mati</button>
+              <button type="button" class="chip" data-scenario="normal">Rumah normal</button>
+              <button type="button" class="chip" data-scenario="overload">Uji overload</button>
+            </div>
+
+            <div id="appliance-list" class="appliance-list"><!-- Di-render via JS --></div>
+
+            <form id="add-form" class="add-form" autocomplete="off">
+              <input id="add-name" type="text" maxlength="30" placeholder="Nama alat" aria-label="Nama alat" required />
+              <input id="add-watt" type="number" min="1" max="5000" placeholder="Watt" aria-label="Daya (Watt)" required />
+              <button class="btn btn--accent" type="submit">Tambah</button>
+            </form>
+          </div>
+
+          <div class="card settings-box reveal" style="--i: 8">
+            <h3>Pengaturan Simulasi</h3>
+            <div class="fields">
+              <label>Kecepatan waktu
+                <select id="speed">
+                  <option value="1">1 dtk = 1 dtk</option>
+                  <option value="60" selected>1 dtk = 1 mnt</option>
+                  <option value="600">1 dtk = 10 mnt</option>
+                  <option value="3600">1 dtk = 1 jam</option>
+                </select>
+              </label>
+              <label>Jeda sebelum trip
+                <select id="trip-delay">
+                  <option value="1">1 detik</option>
+                  <option value="2" selected>2 detik</option>
+                  <option value="3">3 detik</option>
+                  <option value="5">5 detik</option>
+                </select>
+              </label>
+              <label>Tarif (Rp/kWh)
+                <input id="tariff" type="number" min="100" max="100000" step="0.1" value="1444.7" />
+              </label>
+            </div>
+            <div class="row-btns">
+              <button type="button" id="reset-energy" class="btn">Reset Energi</button>
+              <button type="button" id="reset-settings" class="btn">Pengaturan Awal</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="src/js/main.js"></script>
+  </body>
+</html>
