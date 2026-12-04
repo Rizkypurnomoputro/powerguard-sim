@@ -1,4 +1,4 @@
-# ⚡ PowerGuard IoT Simulator
+# ⚡ PowerGuard Simulator
 
 Simulator monitoring daya & proteksi overload otomatis (MCB) — HTML, CSS, JavaScript murni + Chart.js.
 
